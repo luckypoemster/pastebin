@@ -4,6 +4,7 @@
 - 首页：新建分享、最近的分享列表
 - /p/<code>：查看一条分享
 - /raw/<code>：查看纯文本原文
+- /delete/<code>：删除一条分享（POST，需要管理员密码）
 - /health：平台健康检查用，必须返回 200
 - /status：运行状态（主机名、内存、运行时间等）
 
@@ -12,6 +13,7 @@
 启动：python app.py，监听 $PORT 环境变量（默认 5000）。
 """
 
+import hmac
 import os
 import platform
 import random
@@ -28,6 +30,8 @@ app = Flask(__name__)
 STARTED = time.time()
 PASTES = {}  # code -> {"title": str, "content": str, "created": float, "views": int}
 MAX_CONTENT_LEN = 100000
+# 删除分享需要管理员密码；没设置 ADMIN_PASSWORD 时任何人都不能删除。
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
 DATABASE_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
 _table_ready = False
@@ -152,8 +156,6 @@ li { border-bottom: 1px solid #eee; padding: 10px 0; display: flex; justify-cont
 li a { color: #2563eb; text-decoration: none; }
 li a:hover { text-decoration: underline; }
 .meta { color: #888; font-size: 13px; white-space: nowrap; }
-.del { background: none; color: #999; padding: 4px 8px; font-size: 13px; }
-.del:hover { background: #fee; color: #c00; }
 footer { margin-top: 32px; color: #888; font-size: 13px; }
 footer a { color: #888; }
 .empty { color: #999; }
@@ -174,7 +176,6 @@ footer a { color: #888; }
 <li>
 <a href="/p/{{ p.code }}">{{ p.title|e }}</a>
 <span class="meta">{{ p.time_str }} · {{ p.views }} 次浏览 · /p/{{ p.code }}</span>
-<form action="/delete/{{ p.code }}" method="post" onsubmit="return confirm('确定删除这条分享吗？')" style="display:inline"><button class="del" type="submit">删除</button></form>
 </li>
 {% endfor %}
 </ul>
@@ -200,6 +201,7 @@ button, a.btn { background: #2563eb; color: #fff; border: none; padding: 8px 18p
 a.btn { background: #555; }
 button.danger { background: #c00; }
 a.home { color: #2563eb; }
+input[type=password] { padding: 8px; font-size: 14px; border: 1px solid #ccc; border-radius: 6px; margin: 8px 8px 8px 0; }
 </style>
 </head>
 <body>
@@ -211,7 +213,15 @@ a.home { color: #2563eb; }
 <button onclick="navigator.clipboard.writeText(location.href).then(()=>{this.textContent='已复制';})">复制链接</button>
 <a class="btn" href="/raw/{{ code }}">查看原文</a>
 </p>
-<form action="/delete/{{ code }}" method="post" onsubmit="return confirm('确定删除这条分享吗？')"><button class="danger" type="submit">删除这条分享</button></form>
+{% if can_delete %}
+<details>
+<summary class="meta">管理员删除</summary>
+<form action="/delete/{{ code }}" method="post" onsubmit="return confirm('确定删除这条分享吗？')">
+<input type="password" name="password" required autocomplete="current-password" placeholder="管理员密码">
+<button class="danger" type="submit">删除这条分享</button>
+</form>
+</details>
+{% endif %}
 </body>
 </html>"""
 
@@ -249,7 +259,9 @@ def view(code):
     p = get_paste(code, count_view=True)
     if not p:
         abort(404)
-    return render_template_string(VIEW_HTML, code=code, paste=p, time_str=fmt_time(p["created"]))
+    return render_template_string(
+        VIEW_HTML, code=code, paste=p, time_str=fmt_time(p["created"]), can_delete=bool(ADMIN_PASSWORD)
+    )
 
 
 @app.route("/raw/<code>")
@@ -262,6 +274,9 @@ def raw(code):
 
 @app.route("/delete/<code>", methods=["POST"])
 def delete(code):
+    password = request.form.get("password") or ""
+    if not ADMIN_PASSWORD or not hmac.compare_digest(password.encode(), ADMIN_PASSWORD.encode()):
+        return "密码错误或没有删除权限", 403
     delete_paste(code)
     return redirect(url_for("index"))
 
