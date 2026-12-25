@@ -19,7 +19,7 @@
 - 监听 `$PORT` 环境变量，默认 5000
 - 数据持久化：设置环境变量 `DATABASE_URL`（或 `POSTGRES_URL`）后，分享保存在 Postgres（例如 Neon 免费版），重启、重新部署都不会丢；表会自动创建
 - 没设置数据库时数据存在内存里，重启就清空，只适合本地演示
-- `/status` 里的 `storage` 字段显示当前用的是 `postgres` 还是 `memory`
+- `/status` 里的 `storage` 字段显示当前用的是 `postgres` 或是 `memory`。访问https://pastebin-dusky.vercel.app/status，即可看到。
 
 ## 本地运行
 
