@@ -30,7 +30,7 @@ app = Flask(__name__)
 STARTED = time.time()
 PASTES = {}  # code -> {"title": str, "content": str, "created": float, "views": int}
 MAX_CONTENT_LEN = 100000
-# 删除分享需要管理员密码；没设置 ADMIN_PASSWORD 时任何人都不能删除。
+# 新建和删除分享需要管理员密码；没设置 ADMIN_PASSWORD 时任何人都不能新建或删除。
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
 DATABASE_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
@@ -126,6 +126,11 @@ def count_pastes():
         return conn.execute("SELECT COUNT(*) AS n FROM pastes").fetchone()["n"]
 
 
+def is_admin():
+    password = request.form.get("password") or ""
+    return bool(ADMIN_PASSWORD) and hmac.compare_digest(password.encode(), ADMIN_PASSWORD.encode())
+
+
 def fmt_time(ts):
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))
 
@@ -147,7 +152,7 @@ INDEX_HTML = """<!doctype html>
 body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; color: #222; line-height: 1.6; }
 h1 { font-size: 28px; margin-bottom: 4px; }
 .sub { color: #666; margin-top: 0; }
-input[type=text], textarea { width: 100%; box-sizing: border-box; padding: 10px; font-size: 15px; border: 1px solid #ccc; border-radius: 6px; margin: 6px 0; }
+input[type=text], input[type=password], textarea { width: 100%; box-sizing: border-box; padding: 10px; font-size: 15px; border: 1px solid #ccc; border-radius: 6px; margin: 6px 0; }
 textarea { min-height: 160px; resize: vertical; }
 button { background: #2563eb; color: #fff; border: none; padding: 10px 22px; font-size: 15px; border-radius: 6px; cursor: pointer; }
 button:hover { background: #1d4ed8; }
@@ -159,14 +164,18 @@ li a:hover { text-decoration: underline; }
 footer { margin-top: 32px; color: #888; font-size: 13px; }
 footer a { color: #888; }
 .empty { color: #999; }
+.error { color: #c00; }
 </style>
 </head>
 <body>
 <h1>在线剪贴板</h1>
 <p class="sub">贴一段文字，生成一个链接分享给别人打开看。</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
 <form action="/create" method="post">
-<input type="text" name="title" maxlength="100" placeholder="标题（可选）">
-<textarea name="content" required maxlength="100000" placeholder="在这里粘贴文字……"></textarea>
+<input type="text" name="title" maxlength="100" placeholder="标题（可选）" value="{{ title }}">
+<textarea name="content" required maxlength="100000" placeholder="在这里粘贴文字……">
+{{ content }}</textarea>
+<input type="password" name="password" required autocomplete="current-password" placeholder="管理员密码">
 <button type="submit">生成分享链接</button>
 </form>
 <h2>最近的分享（{{ count }} 条）</h2>
@@ -227,13 +236,16 @@ input[type=password] { padding: 8px; font-size: 14px; border: 1px solid #ccc; bo
 
 
 @app.route("/")
-def index():
+def index(error="", title="", content=""):
     pastes = [
         {"code": p["code"], "title": p["title"], "time_str": fmt_time(p["created"]), "views": p["views"]}
         for p in recent_pastes()
     ]
     return render_template_string(
         INDEX_HTML,
+        error=error,
+        title=title,
+        content=content,
         pastes=pastes,
         count=count_pastes(),
         server_time=fmt_time(time.time()),
@@ -246,6 +258,9 @@ def index():
 def create():
     title = (request.form.get("title") or "").strip()[:100]
     content = (request.form.get("content") or "").strip()
+    if not is_admin():
+        # 带回已输入的内容，输错密码时不用重新粘贴
+        return index(error="密码错误，没有新建分享的权限", title=title, content=content), 403
     if not content:
         return "内容不能为空", 400
     if len(content) > MAX_CONTENT_LEN:
@@ -274,8 +289,7 @@ def raw(code):
 
 @app.route("/delete/<code>", methods=["POST"])
 def delete(code):
-    password = request.form.get("password") or ""
-    if not ADMIN_PASSWORD or not hmac.compare_digest(password.encode(), ADMIN_PASSWORD.encode()):
+    if not is_admin():
         return "密码错误或没有删除权限", 403
     delete_paste(code)
     return redirect(url_for("index"))
