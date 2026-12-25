@@ -42,4 +42,5 @@ python app.py
 | 平台 | 地址 | 结果 | 备注 |
 |---|---|---|---|
 | Orkestr | 待填 | 待填 | |
+| Vercel | https://pastebin-dusky.vercel.app | 通过 | 接 Neon Postgres 免费版（`DATABASE_URL`），分享链接重新部署后仍可打开 |
 | | | | |
