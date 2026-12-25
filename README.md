@@ -5,18 +5,20 @@
 ## 功能
 
 - 首页新建分享：标题（可选）+ 内容，提交后生成 `/p/xxxxxx` 链接
-- 打开分享链接查看内容，可复制链接、查看纯文本原文（`/raw/xxxxxx`）、删除
+- 打开分享链接查看内容（直接访问 `/xxxxxx` 也会自动跳到 `/p/xxxxxx`），可复制链接、查看纯文本原文（`/raw/xxxxxx`）、删除
 - 首页列出最近 20 条分享，带浏览次数
 - `/health`：健康检查接口，返回 `{"status": "ok"}`，供平台健康检查用
 - `/status`：运行状态，显示主机名、Python 版本、内存占用、运行时间、服务器时间
 
 ## 技术
 
-单文件 Python Flask 应用，只依赖 Flask 一个包。
+单文件 Python Flask 应用，依赖 Flask 和 psycopg（Postgres 驱动）。
 
 - 启动：`python app.py`
 - 监听 `$PORT` 环境变量，默认 5000
-- 数据存在内存里，重启就清空，只适合演示和临时分享，别当正式数据库用
+- 数据持久化：设置环境变量 `DATABASE_URL`（或 `POSTGRES_URL`）后，分享保存在 Postgres（例如 Neon 免费版），重启、重新部署都不会丢；表会自动创建
+- 没设置数据库时数据存在内存里，重启就清空，只适合本地演示
+- `/status` 里的 `storage` 字段显示当前用的是 `postgres` 还是 `memory`
 
 ## 本地运行
 
